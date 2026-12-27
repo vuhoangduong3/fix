@@ -72,6 +72,21 @@ def has_reviewed(conn: Connection, handover_id: int, reviewer_id: int) -> bool:
     return row is not None
 
 
+def has_reviewed_post(conn: Connection, post_id: int, reviewer_id: int, reviewee_id: int) -> bool:
+    """Mỗi cặp người dùng chỉ được đánh giá nhau tối đa 1 lần trên cùng 1 bài đăng (chống lặp hủy để farm sao)."""
+    row = conn.execute(
+        """
+        SELECT 1
+        FROM reviews v
+        JOIN handovers h ON h.id = v.handover_id
+        WHERE h.post_id = %s AND v.reviewer_id = %s AND v.reviewee_id = %s
+        LIMIT 1
+        """,
+        (post_id, reviewer_id, reviewee_id),
+    ).fetchone()
+    return row is not None
+
+
 def create(conn: Connection, *, handover_id: int, reviewer_id: int, reviewee_id: int,
            rating: int, comment: str | None) -> int:
     return conn.execute(
@@ -123,6 +138,13 @@ def list_pending(conn: Connection, user_id: int, *, limit: int, offset: int):
         WHERE h.status IN ('completed', 'cancelled')
           AND (p.owner_id = %(uid)s OR r.requester_id = %(uid)s)
           AND NOT EXISTS (SELECT 1 FROM reviews v WHERE v.handover_id = h.id AND v.reviewer_id = %(uid)s)
+          AND NOT EXISTS (
+              SELECT 1 FROM reviews v2
+              JOIN handovers h2 ON h2.id = v2.handover_id
+              WHERE h2.post_id = h.post_id
+                AND v2.reviewer_id = %(uid)s
+                AND v2.reviewee_id = CASE WHEN p.owner_id = %(uid)s THEN r.requester_id ELSE p.owner_id END
+          )
     """
     params = {"uid": user_id, "limit": limit, "offset": offset}
     total = conn.execute(f"SELECT count(*) AS total {joins} {where}", params).fetchone()["total"]

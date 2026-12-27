@@ -17,6 +17,7 @@ USER_NOT_FOUND = "Không tìm thấy người dùng"
 NOT_PARTY = "Chỉ người cho và người nhận của lượt trao nhận này mới được đánh giá"
 NOT_ENDED = "Chỉ đánh giá được khi bàn giao đã hoàn thành hoặc đã hủy"
 ALREADY_REVIEWED = "Bạn đã đánh giá lượt trao nhận này"
+ALREADY_REVIEWED_POST = "Bạn đã đánh giá người này cho bài đăng này rồi"
 
 ENDED_STATUSES = ("completed", "cancelled")
 
@@ -40,6 +41,9 @@ def create_review(conn: Connection, user: dict, handover_id: int, data: CreateRe
             # Người được đánh giá do backend tự suy ra: người cho đánh giá người nhận và ngược lại.
             is_giver = user["id"] == handover["giver_id"]
             reviewee_id = handover["receiver_id"] if is_giver else handover["giver_id"]
+
+            if repository.has_reviewed_post(conn, handover["post_id"], user["id"], reviewee_id):
+                raise ApiError(409, ALREADY_REVIEWED_POST)
 
             review_id = repository.create(
                 conn,

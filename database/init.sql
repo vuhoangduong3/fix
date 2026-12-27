@@ -206,6 +206,7 @@ CREATE OR REPLACE FUNCTION check_review_rules()
 RETURNS TRIGGER AS $$
 DECLARE
     h_status VARCHAR(20);
+    h_post_id INTEGER;
     giver INTEGER;
     receiver INTEGER;
 BEGIN
@@ -217,7 +218,7 @@ BEGIN
         RETURN NEW;
     END IF;
 
-    SELECT h.status, p.owner_id, r.requester_id INTO h_status, giver, receiver
+    SELECT h.status, h.post_id, p.owner_id, r.requester_id INTO h_status, h_post_id, giver, receiver
     FROM handovers h
     JOIN posts p ON p.id = h.post_id
     JOIN receive_requests r ON r.id = h.request_id
@@ -232,6 +233,16 @@ BEGIN
     IF NOT ((NEW.reviewer_id = giver AND NEW.reviewee_id = receiver)
             OR (NEW.reviewer_id = receiver AND NEW.reviewee_id = giver)) THEN
         RAISE EXCEPTION 'Chỉ người cho và người nhận của lượt bàn giao được đánh giá nhau' USING ERRCODE = 'check_violation';
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM reviews v
+        JOIN handovers h2 ON h2.id = v.handover_id
+        WHERE h2.post_id = h_post_id
+          AND v.reviewer_id = NEW.reviewer_id
+          AND v.reviewee_id = NEW.reviewee_id
+          AND v.handover_id <> NEW.handover_id
+    ) THEN
+        RAISE EXCEPTION 'Bạn đã đánh giá người này cho bài đăng này rồi' USING ERRCODE = 'check_violation';
     END IF;
     RETURN NEW;
 END;
