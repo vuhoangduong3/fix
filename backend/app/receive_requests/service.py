@@ -130,9 +130,11 @@ def accept_request(conn: Connection, user: dict, request_id: int) -> dict:
                 raise ApiError(409, REVIEW_NOT_PENDING)
             if post["status"] != "available" or post["deleted_at"] or post["hidden_at"]:
                 raise ApiError(409, POST_UNAVAILABLE)
+            # === [DR11-FIX START] Chặn chấp nhận yêu cầu từ tài khoản đã bị khóa (Xóa khối này để demo lỗi gốc) ===
             requester = users_repo.get_by_id(conn, request["requester_id"])
             if requester is None or requester["status"] == "locked":
                 raise ApiError(409, REQUESTER_LOCKED)
+            # === [DR11-FIX END] ===
             repository.set_accepted(conn, request_id)
             posts_repo.set_status(conn, post["id"], "reserved")
             handover_id = handovers_repo.create(

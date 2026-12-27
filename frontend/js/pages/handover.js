@@ -86,7 +86,10 @@ function render({ handover, post, contact, contactError, isOwner }) {
 
   const sections = [overview];
   if (pending) {
-    const partnerLocked = contactError?.status === 409 && /bị khóa/i.test(contactError.message || '');
+    let partnerLocked = false;
+    // === [DR11-FIX START] Khóa nút 'Đã bàn giao thành công' & form sửa lịch khi đối phương bị khóa (Xóa khối này để demo lỗi gốc) ===
+    partnerLocked = contactError?.status === 409 && /bị khóa/i.test(contactError.message || '');
+    // === [DR11-FIX END] ===
     sections.push(contactPanel(handover, contact, contactError, isOwner));
     if (isOwner && !partnerLocked) sections.push(editPanel(handover, contact));
     sections.push(resultPanel(handover, isOwner, partnerLocked));

@@ -73,8 +73,10 @@ def get_contact(conn: Connection, user: dict, handover_id: int) -> dict:
         raise ApiError(409, NOT_PENDING)
     partner_id = handover["receiver_id"] if user["id"] == handover["giver_id"] else handover["giver_id"]
     partner = users_repo.get_by_id(conn, partner_id)
+    # === [DR11-FIX START] Chặn lộ thông tin liên hệ (PII) khi đối phương bị khóa (Xóa khối này để demo lỗi gốc) ===
     if partner is None or partner["status"] == "locked":
         raise ApiError(409, PARTNER_LOCKED_CONTACT)
+    # === [DR11-FIX END] ===
     return {k: partner[k] for k in ("id", "full_name", "email", "phone", "address")}
 
 
@@ -133,9 +135,11 @@ def complete_handover(conn: Connection, user: dict, handover_id: int) -> dict:
             raise ApiError(403, NOT_GIVER_COMPLETE)
         if not _can_finish(handover, post, request):
             raise ApiError(409, NOT_PENDING)
+        # === [DR11-FIX START] Chặn hoàn thành bàn giao khi người nhận bị khóa (Xóa khối này để demo lỗi gốc) ===
         receiver = users_repo.get_by_id(conn, handover["receiver_id"])
         if receiver is None or receiver["status"] == "locked":
             raise ApiError(409, RECEIVER_LOCKED_COMPLETE)
+        # === [DR11-FIX END] ===
 
         pending_reqs = conn.execute(
             "SELECT id, requester_id FROM receive_requests WHERE post_id = %s AND status = 'pending'",
