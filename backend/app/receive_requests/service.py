@@ -21,6 +21,7 @@ NOT_REQUESTER = "Bạn chỉ có thể hủy yêu cầu do mình gửi"
 CANCEL_NOT_PENDING = "Chỉ hủy được yêu cầu đang chờ duyệt"
 NOT_POST_OWNER = "Chỉ chủ bài được xem và xét duyệt yêu cầu của bài này"
 REVIEW_NOT_PENDING = "Yêu cầu này không còn ở trạng thái chờ duyệt"
+REQUESTER_LOCKED = "Tài khoản người xin nhận đã bị khóa"
 
 
 # ---------- Người xin nhận ----------
@@ -129,6 +130,9 @@ def accept_request(conn: Connection, user: dict, request_id: int) -> dict:
                 raise ApiError(409, REVIEW_NOT_PENDING)
             if post["status"] != "available" or post["deleted_at"] or post["hidden_at"]:
                 raise ApiError(409, POST_UNAVAILABLE)
+            requester = users_repo.get_by_id(conn, request["requester_id"])
+            if requester is None or requester["status"] == "locked":
+                raise ApiError(409, REQUESTER_LOCKED)
             repository.set_accepted(conn, request_id)
             posts_repo.set_status(conn, post["id"], "reserved")
             handover_id = handovers_repo.create(

@@ -22,6 +22,8 @@ NOT_GIVER_COMPLETE = "Chỉ chủ bài được xác nhận đã bàn giao"
 NOT_PENDING = "Lượt bàn giao không còn ở trạng thái chờ bàn giao"
 PAST_TIME = "Thời gian không được ở trong quá khứ"
 GIVEN_REASON = "Món đồ đã được trao"
+PARTNER_LOCKED_CONTACT = "Tài khoản đối phương đã bị khóa, không thể xem thông tin liên hệ"
+RECEIVER_LOCKED_COMPLETE = "Tài khoản người nhận đã bị khóa, hãy hủy bàn giao thay vì xác nhận hoàn thành"
 
 # Giờ Việt Nam (UTC+7, không đổi giờ theo mùa) để ghi giờ hẹn vào câu thông báo (doc 8.21, mẫu "08:00 25/11/2026").
 # Không dùng giờ của máy chạy server: máy chủ cloud, Docker, CI thường đặt UTC, sẽ ghi lệch 7 tiếng (BUG-02).
@@ -71,6 +73,8 @@ def get_contact(conn: Connection, user: dict, handover_id: int) -> dict:
         raise ApiError(409, NOT_PENDING)
     partner_id = handover["receiver_id"] if user["id"] == handover["giver_id"] else handover["giver_id"]
     partner = users_repo.get_by_id(conn, partner_id)
+    if partner is None or partner["status"] == "locked":
+        raise ApiError(409, PARTNER_LOCKED_CONTACT)
     return {k: partner[k] for k in ("id", "full_name", "email", "phone", "address")}
 
 
@@ -129,6 +133,9 @@ def complete_handover(conn: Connection, user: dict, handover_id: int) -> dict:
             raise ApiError(403, NOT_GIVER_COMPLETE)
         if not _can_finish(handover, post, request):
             raise ApiError(409, NOT_PENDING)
+        receiver = users_repo.get_by_id(conn, handover["receiver_id"])
+        if receiver is None or receiver["status"] == "locked":
+            raise ApiError(409, RECEIVER_LOCKED_COMPLETE)
 
         pending_reqs = conn.execute(
             "SELECT id, requester_id FROM receive_requests WHERE post_id = %s AND status = 'pending'",

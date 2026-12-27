@@ -86,9 +86,10 @@ function render({ handover, post, contact, contactError, isOwner }) {
 
   const sections = [overview];
   if (pending) {
+    const partnerLocked = contactError?.status === 409 && /bị khóa/i.test(contactError.message || '');
     sections.push(contactPanel(handover, contact, contactError, isOwner));
-    if (isOwner) sections.push(editPanel(handover, contact));
-    sections.push(resultPanel(handover, isOwner));
+    if (isOwner && !partnerLocked) sections.push(editPanel(handover, contact));
+    sections.push(resultPanel(handover, isOwner, partnerLocked));
   } else {
     sections.push(handoverReviewPanel(handover.id));  // lượt đã xong: đánh giá đối phương ngay tại đây
   }
@@ -160,7 +161,7 @@ function editPanel(handover, contact) {
     el('p', { class: 'hint' }, 'Có thể cập nhật lại nếu còn chờ hoặc cần đổi lịch.'), form);
 }
 
-function resultPanel(handover, isOwner) {
+function resultPanel(handover, isOwner, partnerLocked = false) {
   // Chạy thao tác kết thúc lượt bàn giao; 409 thì tải lại để hiện trạng thái mới.
   const finish = async (action, done) => {
     try {
@@ -201,7 +202,14 @@ function resultPanel(handover, isOwner) {
     }),
   });
 
+  const completeBtn = isOwner && button('Đã bàn giao thành công', 'btn-primary', complete);
+  if (completeBtn && partnerLocked) {
+    completeBtn.disabled = true;
+    completeBtn.title = 'Tài khoản người nhận đã bị khóa — hãy hủy bàn giao để mở lại bài.';
+  }
   return el('section', { class: 'panel' }, el('h2', {}, 'Kết quả bàn giao'),
-    el('p', { class: 'hint' }, isOwner ? 'Xác nhận sau khi trao thành công, hoặc hủy nếu không thể tiếp tục.' : 'Nếu không thể tiếp tục, bạn có thể hủy. Người tặng sẽ xác nhận khi bàn giao xong.'),
-    el('div', { class: 'actions' }, isOwner && button('Đã bàn giao thành công', 'btn-primary', complete), button('Hủy bàn giao', 'btn-danger', cancel)));
+    el('p', { class: 'hint' }, partnerLocked
+      ? 'Tài khoản đối phương đã bị quản trị viên khóa. Hãy bấm Hủy bàn giao để mở lại bài và bảo vệ giao dịch.'
+      : (isOwner ? 'Xác nhận sau khi trao thành công, hoặc hủy nếu không thể tiếp tục.' : 'Nếu không thể tiếp tục, bạn có thể hủy. Người tặng sẽ xác nhận khi bàn giao xong.')),
+    el('div', { class: 'actions' }, completeBtn, button('Hủy bàn giao', 'btn-danger', cancel)));
 }

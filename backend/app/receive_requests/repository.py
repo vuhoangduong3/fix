@@ -143,3 +143,12 @@ def reject_all_pending(conn: Connection, post_id: int, reason: str) -> list[dict
         "WHERE post_id = %s AND status = 'pending' RETURNING id, requester_id",
         (reason, post_id),
     ).fetchall()
+
+
+def cancel_all_pending_by_requester(conn: Connection, requester_id: int) -> list[dict]:
+    """Hủy toàn bộ yêu cầu đang chờ do một tài khoản gửi (dùng khi admin khóa tài khoản)."""
+    return conn.execute(
+        "UPDATE receive_requests SET status = 'cancelled', cancelled_by = 'requester' "
+        "WHERE requester_id = %s AND status = 'pending' RETURNING id, post_id",
+        (requester_id,),
+    ).fetchall()

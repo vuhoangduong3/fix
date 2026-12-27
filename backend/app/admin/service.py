@@ -54,6 +54,8 @@ def lock_user(conn: Connection, admin: dict, user_id: int, reason: str) -> dict:
         if target["status"] == "locked":
             raise ApiError(409, ALREADY_LOCKED)
         repository.set_user_locked(conn, user_id, reason)
+        # Hủy toàn bộ yêu cầu đang chờ của tài khoản bị khóa để không kẹt xóa bài và không bị chủ bài chấp nhận nhầm.
+        requests_repo.cancel_all_pending_by_requester(conn, user_id)
         return repository.get_user(conn, user_id)
 
 
