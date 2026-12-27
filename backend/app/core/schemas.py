@@ -25,12 +25,14 @@ class CamelModel(BaseModel):
 
     model_config = ConfigDict(alias_generator=to_camel, validate_by_name=True, validate_by_alias=True)
 
+    # === [DR11-FIX START] Chặn ký tự NUL (\x00) gây HTTP 500 (Xóa khối này để demo lỗi gốc) ===
     @field_validator("*", mode="before")
     @classmethod
     def _reject_nul_byte(cls, value):
         if isinstance(value, str) and "\x00" in value:
             raise vi_error("Dữ liệu chứa ký tự không hợp lệ")
         return value
+    # === [DR11-FIX END] ===
 
 
 def vi_error(message: str) -> PydanticCustomError:

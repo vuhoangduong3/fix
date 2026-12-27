@@ -23,7 +23,10 @@ CREATE TABLE users (
     phone VARCHAR(10)
         CONSTRAINT chk_users_phone_format CHECK (phone IS NULL OR phone ~ '^[0-9]{10}$'),
     address TEXT
-        CONSTRAINT chk_users_address_length CHECK (address IS NULL OR char_length(address) <= 500),
+        -- === [DR11-FIX START] Giới hạn địa chỉ <= 500 ký tự ở DB (Xóa dòng dưới để demo lỗi gốc) ===
+        CONSTRAINT chk_users_address_length CHECK (address IS NULL OR char_length(address) <= 500)
+        -- === [DR11-FIX END] ===
+    ,
     role VARCHAR(20) NOT NULL DEFAULT 'user'
         CONSTRAINT chk_users_role CHECK (role IN ('user', 'admin')),
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,

@@ -53,8 +53,10 @@ def optional_address(value):
     cleaned = value.strip()
     if not cleaned:
         return None
+    # === [DR11-FIX START] Giới hạn địa chỉ tối đa 500 ký tự (Xóa khối này để demo lỗi gốc) ===
     if len(cleaned) > ADDRESS_MAX_LENGTH:
         raise vi_error(f"Địa chỉ tối đa {ADDRESS_MAX_LENGTH} ký tự")
+    # === [DR11-FIX END] ===
     return cleaned
 
 
