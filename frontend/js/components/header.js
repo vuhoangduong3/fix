@@ -144,6 +144,7 @@ function createNotificationBell() {
 
   const renderFooter = () => {
     footerBox.replaceChildren();
+    // === [DR11-FIX START] Phân trang 'Xem thêm thông báo cũ' vượt giới hạn 12 mục (Xóa khối này để demo lỗi gốc) ===
     if (currentPage >= totalPages) return;
     const moreBtn = el('button', {
       type: 'button',
@@ -157,6 +158,7 @@ function createNotificationBell() {
       await loadPage(currentPage + 1);
     });
     footerBox.append(moreBtn);
+    // === [DR11-FIX END] ===
   };
 
   const loadPage = async (page) => {
@@ -237,7 +239,9 @@ function createNotificationBell() {
     if (!isOpen) await loadDropdownList();
   });
 
+  // === [DR11-FIX START] Dọn click listener & timer cũ tránh rò rỉ khi re-render (Xóa khối này để demo lỗi gốc) ===
   clearNotificationResources();
+  // === [DR11-FIX END] ===
   outsideClickHandler = (e) => {
     if (!wrapper.contains(e.target)) dropdown.style.display = 'none';
   };
@@ -251,7 +255,9 @@ function createNotificationBell() {
 }
 
 export function renderHeader(container = document.getElementById('site-header')) {
+  // === [DR11-FIX START] Dừng polling & gỡ listener khi renderHeader ở trạng thái khách (Xóa khối này để demo lỗi gốc) ===
   clearNotificationResources();
+  // === [DR11-FIX END] ===
   if (!container) return;
   container.className = 'site-header';
   container.replaceChildren();
