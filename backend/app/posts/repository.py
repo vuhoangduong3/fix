@@ -115,10 +115,11 @@ def update(conn: Connection, post_id: int, changes: dict) -> None:
     if unknown:
         raise ValueError(f"Không được sửa cột: {unknown}")
     assignments = ", ".join(f"{column} = %s" for column in changes)
-    conn.execute(
-        f"UPDATE posts SET {assignments} WHERE id = %s AND deleted_at IS NULL AND hidden_at IS NULL AND status = 'available'",
-        [*changes.values(), post_id],
-    )
+    sql = f"UPDATE posts SET {assignments} WHERE id = %s AND deleted_at IS NULL AND hidden_at IS NULL"
+    # === [DR11-FIX START] Chỉ cho phép UPDATE khi bài còn available (Xóa khối này để demo lỗi gốc) ===
+    sql += " AND status = 'available'"
+    # === [DR11-FIX END] ===
+    conn.execute(sql, [*changes.values(), post_id])
 
 
 def set_status(conn: Connection, post_id: int, status: str) -> None:

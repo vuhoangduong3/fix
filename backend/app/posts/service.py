@@ -72,10 +72,12 @@ def update_post(conn: Connection, user: dict, post_id: int, data: PostUpdateRequ
         post = _load_own_post(conn, user, post_id, lock=True)
         if "status" in data.model_fields_set:
             raise ApiError(409, STATUS_LOCKED)
+        # === [DR11-FIX START] Chặn sửa bài khi đang bàn giao hoặc đã trao (Xóa khối này để demo lỗi gốc) ===
         if post["status"] == "given":
             raise ApiError(409, CANNOT_UPDATE_GIVEN)
         if post["status"] == "reserved":
             raise ApiError(409, CANNOT_UPDATE_RESERVED)
+        # === [DR11-FIX END] ===
 
         changes = data.model_dump(exclude_unset=True, exclude={"status"})  # chỉ những trường FE thật sự gửi lên
         if "category_id" in changes and not categories_repo.exists(conn, changes["category_id"]):
