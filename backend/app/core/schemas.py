@@ -3,7 +3,7 @@ import math
 from datetime import datetime, timezone
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationInfo, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
 from pydantic.alias_generators import to_camel
 from pydantic_core import PydanticCustomError
 
@@ -24,6 +24,13 @@ class CamelModel(BaseModel):
     """Python dùng snake_case (category_id), JSON gửi/nhận dùng camelCase (categoryId)."""
 
     model_config = ConfigDict(alias_generator=to_camel, validate_by_name=True, validate_by_alias=True)
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def _reject_nul_byte(cls, value):
+        if isinstance(value, str) and "\x00" in value:
+            raise vi_error("Dữ liệu chứa ký tự không hợp lệ")
+        return value
 
 
 def vi_error(message: str) -> PydanticCustomError:

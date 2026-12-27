@@ -22,7 +22,8 @@ CREATE TABLE users (
     password_hash VARCHAR(255) NOT NULL,
     phone VARCHAR(10)
         CONSTRAINT chk_users_phone_format CHECK (phone IS NULL OR phone ~ '^[0-9]{10}$'),
-    address TEXT,
+    address TEXT
+        CONSTRAINT chk_users_address_length CHECK (address IS NULL OR char_length(address) <= 500),
     role VARCHAR(20) NOT NULL DEFAULT 'user'
         CONSTRAINT chk_users_role CHECK (role IN ('user', 'admin')),
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,

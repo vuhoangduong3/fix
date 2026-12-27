@@ -33,6 +33,9 @@ def optional_phone(value):
     return value.strip()
 
 
+ADDRESS_MAX_LENGTH = 500
+
+
 def optional_text(value):
     """Cắt khoảng trắng; chuỗi rỗng = null."""
     if isinstance(value, str):
@@ -41,10 +44,24 @@ def optional_text(value):
     return value
 
 
+def optional_address(value):
+    """Cắt khoảng trắng; chuỗi rỗng = null; tối đa 500 ký tự khớp DB."""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise vi_error("Địa chỉ không hợp lệ")
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    if len(cleaned) > ADDRESS_MAX_LENGTH:
+        raise vi_error(f"Địa chỉ tối đa {ADDRESS_MAX_LENGTH} ký tự")
+    return cleaned
+
+
 FullName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=100)]
 Email = Annotated[str, BeforeValidator(normalize_email)]
 Phone = Annotated[str | None, BeforeValidator(optional_phone)]
-Address = Annotated[str | None, BeforeValidator(optional_text)]
+Address = Annotated[str | None, BeforeValidator(optional_address)]
 
 
 # ---------- Request ----------
