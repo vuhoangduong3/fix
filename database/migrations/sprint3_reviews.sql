@@ -43,6 +43,7 @@ BEGIN
             OR (NEW.reviewer_id = receiver AND NEW.reviewee_id = giver)) THEN
         RAISE EXCEPTION 'Chỉ người cho và người nhận của lượt bàn giao được đánh giá nhau' USING ERRCODE = 'check_violation';
     END IF;
+    -- === [DR11-FIX START] DB trigger chặn farm nhiều đánh giá trên cùng 1 bài (Xóa khối này để demo lỗi gốc) ===
     IF EXISTS (
         SELECT 1 FROM reviews v
         JOIN handovers h2 ON h2.id = v.handover_id
@@ -53,6 +54,7 @@ BEGIN
     ) THEN
         RAISE EXCEPTION 'Bạn đã đánh giá người này cho bài đăng này rồi' USING ERRCODE = 'check_violation';
     END IF;
+    -- === [DR11-FIX END] ===
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;

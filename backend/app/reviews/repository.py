@@ -138,6 +138,7 @@ def list_pending(conn: Connection, user_id: int, *, limit: int, offset: int):
         WHERE h.status IN ('completed', 'cancelled')
           AND (p.owner_id = %(uid)s OR r.requester_id = %(uid)s)
           AND NOT EXISTS (SELECT 1 FROM reviews v WHERE v.handover_id = h.id AND v.reviewer_id = %(uid)s)
+          -- === [DR11-FIX START] Ẩn lượt bàn giao lặp trên cùng bài đã đánh giá (Xóa khối này để demo lỗi gốc) ===
           AND NOT EXISTS (
               SELECT 1 FROM reviews v2
               JOIN handovers h2 ON h2.id = v2.handover_id
@@ -145,6 +146,7 @@ def list_pending(conn: Connection, user_id: int, *, limit: int, offset: int):
                 AND v2.reviewer_id = %(uid)s
                 AND v2.reviewee_id = CASE WHEN p.owner_id = %(uid)s THEN r.requester_id ELSE p.owner_id END
           )
+          -- === [DR11-FIX END] ===
     """
     params = {"uid": user_id, "limit": limit, "offset": offset}
     total = conn.execute(f"SELECT count(*) AS total {joins} {where}", params).fetchone()["total"]

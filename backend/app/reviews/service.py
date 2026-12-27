@@ -42,8 +42,10 @@ def create_review(conn: Connection, user: dict, handover_id: int, data: CreateRe
             is_giver = user["id"] == handover["giver_id"]
             reviewee_id = handover["receiver_id"] if is_giver else handover["giver_id"]
 
+            # === [DR11-FIX START] Chặn farm nhiều đánh giá trên cùng 1 bài đăng (Xóa khối này để demo lỗi gốc) ===
             if repository.has_reviewed_post(conn, handover["post_id"], user["id"], reviewee_id):
                 raise ApiError(409, ALREADY_REVIEWED_POST)
+            # === [DR11-FIX END] ===
 
             review_id = repository.create(
                 conn,
