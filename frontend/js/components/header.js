@@ -12,6 +12,19 @@ import {
 import { listPendingReviews } from '../api/reviews.api.js';
 
 let pollTimer = null;
+let outsideClickHandler = null;
+const NOTIF_PAGE_LIMIT = 12;
+
+function clearNotificationResources() {
+  if (pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+  if (outsideClickHandler) {
+    document.removeEventListener('click', outsideClickHandler);
+    outsideClickHandler = null;
+  }
+}
 
 function el(tag, attrs = {}, text) {
   const node = document.createElement(tag);
@@ -88,13 +101,101 @@ function createNotificationBell() {
     try {
       const res = await fetchUnreadCount();
       updateBadge(res.unreadCount || 0);
-    } catch (_) {
+    } catch (err) {
+      if (err?.status === 401) {
+        // Phiên hết hạn (ví dụ trên trang công khai): dừng polling và vẽ lại header khách.
+        clearNotificationResources();
+        renderHeader();
+      }
       // Bỏ qua lỗi mạng tạm thời khi polling
     }
   };
 
+  let currentPage = 1;
+  let totalPages = 1;
+  let seenIds = new Set();
+  let listBox = null;
+  let footerBox = null;
+  let errorBox = null;
+
+  const renderNotifItem = (item) => {
+    const row = el('div', {
+      class: 'notif-item',
+      style: `padding:10px 14px;border-bottom:1px solid #f3f4f6;cursor:pointer;background:${item.isRead ? '#ffffff' : '#eff6ff'};`,
+    });
+    row.append(
+      el('div', { style: `font-size:13.5px;line-height:1.4;font-weight:${item.isRead ? '400' : '600'};` }, item.message),
+      el('div', { style: 'font-size:11.5px;color:#6b7280;margin-top:4px;' }, formatTimeAgo(item.createdAt)),
+    );
+
+    row.addEventListener('click', async () => {
+      if (!item.isRead) {
+        await markNotificationRead(item.id).catch(() => {});
+      }
+      const url = getTargetUrl(item);
+      if (url) {
+        window.location.href = url;
+      } else {
+        await loadDropdownList();
+      }
+    });
+    return row;
+  };
+
+  const renderFooter = () => {
+    footerBox.replaceChildren();
+    if (currentPage >= totalPages) return;
+    const moreBtn = el('button', {
+      type: 'button',
+      class: 'notif-load-more-btn',
+      style: 'width:100%;padding:10px 14px;background:#f9fafb;border:none;border-top:1px solid #f3f4f6;color:#2563eb;font-size:13px;font-weight:600;cursor:pointer;',
+    }, 'Xem thêm thông báo cũ');
+    moreBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      moreBtn.disabled = true;
+      moreBtn.textContent = 'Đang tải...';
+      await loadPage(currentPage + 1);
+    });
+    footerBox.append(moreBtn);
+  };
+
+  const loadPage = async (page) => {
+    errorBox.textContent = '';
+    errorBox.style.display = 'none';
+    try {
+      const res = await fetchNotifications({ page, limit: NOTIF_PAGE_LIMIT });
+      updateBadge(res.unreadCount || 0);
+      const items = res.data || [];
+      currentPage = res.pagination?.page ?? page;
+      totalPages = res.pagination?.totalPages ?? (items.length < NOTIF_PAGE_LIMIT ? currentPage : currentPage + 1);
+
+      if (page === 1 && items.length === 0) {
+        listBox.replaceChildren(
+          el('div', { style: 'padding:20px;text-align:center;color:#6b7280;font-size:14px;' }, 'Chưa có thông báo nào'),
+        );
+        footerBox.replaceChildren();
+        return;
+      }
+
+      for (const item of items) {
+        if (seenIds.has(item.id)) continue;
+        seenIds.add(item.id);
+        listBox.append(renderNotifItem(item));
+      }
+      renderFooter();
+    } catch (err) {
+      errorBox.textContent = err?.message || 'Không tải được danh sách thông báo';
+      errorBox.style.display = 'block';
+      renderFooter();
+    }
+  };
+
   const loadDropdownList = async () => {
+    currentPage = 1;
+    totalPages = 1;
+    seenIds = new Set();
     dropdown.replaceChildren();
+
     const headerRow = el('div', {
       style: 'display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid #f3f4f6;font-weight:600;',
     });
@@ -107,48 +208,26 @@ function createNotificationBell() {
 
     readAllBtn.addEventListener('click', async (e) => {
       e.stopPropagation();
-      await markAllNotificationsRead();
-      updateBadge(0);
-      await loadDropdownList();
+      readAllBtn.disabled = true;
+      try {
+        await markAllNotificationsRead();
+        updateBadge(0);
+        await loadDropdownList();
+      } catch (err) {
+        errorBox.textContent = err?.message || 'Không thể đánh dấu đã đọc';
+        errorBox.style.display = 'block';
+      } finally {
+        readAllBtn.disabled = false;
+      }
     });
     headerRow.append(readAllBtn);
-    dropdown.append(headerRow);
 
-    try {
-      const res = await fetchNotifications({ page: 1, limit: 12 });
-      updateBadge(res.unreadCount || 0);
+    listBox = el('div', { class: 'notif-list' });
+    errorBox = el('div', { style: 'display:none;padding:12px 14px;color:#dc2626;font-size:13px;' });
+    footerBox = el('div', { class: 'notif-footer' });
+    dropdown.append(headerRow, listBox, errorBox, footerBox);
 
-      if (!res.data || res.data.length === 0) {
-        dropdown.append(el('div', { style: 'padding:20px;text-align:center;color:#6b7280;font-size:14px;' }, 'Chưa có thông báo nào'));
-        return;
-      }
-
-      for (const item of res.data) {
-        const row = el('div', {
-          style: `padding:10px 14px;border-bottom:1px solid #f3f4f6;cursor:pointer;background:${item.isRead ? '#ffffff' : '#eff6ff'};`,
-        });
-        row.append(
-          el('div', { style: `font-size:13.5px;line-height:1.4;font-weight:${item.isRead ? '400' : '600'};` }, item.message),
-          el('div', { style: 'font-size:11.5px;color:#6b7280;margin-top:4px;' }, formatTimeAgo(item.createdAt)),
-        );
-
-        row.addEventListener('click', async () => {
-          if (!item.isRead) {
-            await markNotificationRead(item.id).catch(() => {});
-          }
-          const url = getTargetUrl(item);
-          if (url) {
-            window.location.href = url;
-          } else {
-            await loadDropdownList();
-          }
-        });
-
-        dropdown.append(row);
-      }
-    } catch (err) {
-      dropdown.append(el('div', { style: 'padding:16px;color:#dc2626;font-size:13px;' }, err.message));
-    }
+    await loadPage(1);
   };
 
   bellBtn.addEventListener('click', async (e) => {
@@ -158,12 +237,13 @@ function createNotificationBell() {
     if (!isOpen) await loadDropdownList();
   });
 
-  document.addEventListener('click', (e) => {
+  clearNotificationResources();
+  outsideClickHandler = (e) => {
     if (!wrapper.contains(e.target)) dropdown.style.display = 'none';
-  });
+  };
+  document.addEventListener('click', outsideClickHandler);
 
   refreshCount();
-  if (pollTimer) clearInterval(pollTimer);
   pollTimer = setInterval(refreshCount, 30000);
 
   wrapper.append(bellBtn, dropdown);
@@ -171,6 +251,7 @@ function createNotificationBell() {
 }
 
 export function renderHeader(container = document.getElementById('site-header')) {
+  clearNotificationResources();
   if (!container) return;
   container.className = 'site-header';
   container.replaceChildren();
