@@ -116,7 +116,7 @@ def update(conn: Connection, post_id: int, changes: dict) -> None:
         raise ValueError(f"Không được sửa cột: {unknown}")
     assignments = ", ".join(f"{column} = %s" for column in changes)
     conn.execute(
-        f"UPDATE posts SET {assignments} WHERE id = %s AND deleted_at IS NULL AND hidden_at IS NULL",
+        f"UPDATE posts SET {assignments} WHERE id = %s AND deleted_at IS NULL AND hidden_at IS NULL AND status = 'available'",
         [*changes.values(), post_id],
     )
 

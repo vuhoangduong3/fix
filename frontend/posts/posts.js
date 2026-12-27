@@ -314,14 +314,26 @@ function renderDetail(post, message) {
   copy.append(facts, owner);
   // The list API intentionally has no owner. Permissions use detail + verified /users/me.
   if (getToken() && state.user && post.owner?.id === state.user.id) {
+    const canModify = post.status === 'available';
+    const lockReason = post.status === 'given'
+      ? 'Bài đăng đã trao thành công nên không thể sửa để giữ nguyên lịch sử trao nhận và đánh giá.'
+      : 'Món đồ đang được giữ để bàn giao — hãy hủy bàn giao trước nếu cần sửa thông tin.';
     const actions = element('div', 'detail-actions');
     const edit = element('button', 'btn btn-primary', 'Sửa bài đăng');
     const remove = element('button', 'btn btn-danger', 'Xóa bài');
     edit.type = remove.type = 'button';
-    edit.addEventListener('click', () => openEditor(post));
+    if (!canModify) {
+      edit.disabled = true;
+      edit.title = lockReason;
+    } else {
+      edit.addEventListener('click', () => openEditor(post));
+    }
     remove.addEventListener('click', () => askDelete(post));
     actions.append(edit, remove);
     copy.append(actions);
+    if (!canModify) {
+      copy.append(element('p', 'detail-footnote', lockReason));
+    }
     const flow = element('div', 'detail-actions');
     const requests = element('a', 'btn btn-ghost', 'Yêu cầu nhận đồ');
     requests.href = `${ROUTES.postRequests}?postId=${post.id}`;
@@ -393,6 +405,13 @@ async function openEditor(original = null) {
     if (ticket !== state.dialogTicket) return;
     if (!user) { if (state.authError) throw state.authError; loginForAction(true); return; }
     if (original && original.owner.id !== user.id) throw new Error('Bạn chỉ có thể sửa bài đăng của mình.');
+    if (original && original.status !== 'available') {
+      throw new Error(
+        original.status === 'given'
+          ? 'Không thể sửa bài đăng đã trao để giữ lịch sử.'
+          : 'Món đồ đang được giữ cho người nhận, hãy hủy bàn giao trước khi sửa.',
+      );
+    }
     const categories = await loadCategories();
     if (ticket !== state.dialogTicket) return;
     if (!categories.length) throw new Error('Chưa có danh mục để đăng đồ. Vui lòng thử lại sau.');
@@ -465,7 +484,10 @@ async function submitPost(event, original) {
     toast(original ? 'Đã lưu thay đổi bài đăng.' : 'Đã đăng bài. Cảm ơn bạn đã sẻ chia!');
   } catch (error) {
     if (error.status === 401) { loginForAction(true); return; }
-    if (error.status === 400 && error.errors) {
+    if (error.status === 409 && original) {
+      setFormAlert(form, error.message || 'Trạng thái bài đăng đã thay đổi nên không thể sửa.');
+      loadList(state.page);
+    } else if (error.status === 400 && error.errors) {
       const unmatched = showErrors(form, error.errors);
       setFormAlert(form, unmatched.length ? unmatched.join(' ') : error.message);
     } else setFormAlert(form, error.message || 'Chưa lưu được bài đăng. Vui lòng thử lại.');

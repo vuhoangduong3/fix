@@ -12,6 +12,8 @@ POST_NOT_FOUND = "Không tìm thấy bài đăng"
 CATEGORY_NOT_FOUND = "Danh mục không tồn tại"
 NOT_OWNER = "Bạn chỉ có thể sửa hoặc xóa bài đăng của mình"
 STATUS_LOCKED = "Trạng thái bài chỉ thay đổi qua xét duyệt và bàn giao"
+CANNOT_UPDATE_GIVEN = "Không thể sửa bài đăng đã trao để giữ lịch sử"
+CANNOT_UPDATE_RESERVED = "Món đồ đang được giữ cho người nhận, hãy hủy bàn giao trước khi sửa"
 CANNOT_DELETE_GIVEN = "Không thể xóa bài đăng đã trao để giữ lịch sử"
 CANNOT_DELETE_RESERVED = "Món đồ đang được giữ cho người nhận, hãy hủy bàn giao trước khi xóa"
 CANNOT_DELETE_PENDING = "Bài đăng đang có yêu cầu chờ duyệt, hãy xử lý các yêu cầu trước khi xóa"
@@ -64,17 +66,24 @@ def _load_own_post(conn: Connection, user: dict, post_id: int, *, lock: bool = F
 
 
 def update_post(conn: Connection, user: dict, post_id: int, data: PostUpdateRequest) -> dict:
-    _load_own_post(conn, user, post_id)
-    if "status" in data.model_fields_set:
-        raise ApiError(409, STATUS_LOCKED)
+    with conn.transaction():
+        # Khóa dòng bài (FOR UPDATE) để tránh race condition TOCTOU với accept_request / hide_post
+        # và đảm bảo không thể sửa nội dung/ảnh khi bài đang bàn giao (reserved) hoặc đã trao (given).
+        post = _load_own_post(conn, user, post_id, lock=True)
+        if "status" in data.model_fields_set:
+            raise ApiError(409, STATUS_LOCKED)
+        if post["status"] == "given":
+            raise ApiError(409, CANNOT_UPDATE_GIVEN)
+        if post["status"] == "reserved":
+            raise ApiError(409, CANNOT_UPDATE_RESERVED)
 
-    changes = data.model_dump(exclude_unset=True, exclude={"status"})  # chỉ những trường FE thật sự gửi lên
-    if "category_id" in changes and not categories_repo.exists(conn, changes["category_id"]):
-        raise field_error("categoryId", CATEGORY_NOT_FOUND)
-    try:
-        repository.update(conn, post_id, changes)
-    except pg_errors.ForeignKeyViolation:
-        raise field_error("categoryId", CATEGORY_NOT_FOUND)
+        changes = data.model_dump(exclude_unset=True, exclude={"status"})  # chỉ những trường FE thật sự gửi lên
+        if "category_id" in changes and not categories_repo.exists(conn, changes["category_id"]):
+            raise field_error("categoryId", CATEGORY_NOT_FOUND)
+        try:
+            repository.update(conn, post_id, changes)
+        except pg_errors.ForeignKeyViolation:
+            raise field_error("categoryId", CATEGORY_NOT_FOUND)
     return get_post(conn, post_id)
 
 
